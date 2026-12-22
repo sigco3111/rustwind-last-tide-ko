@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><title>models</title><style>body{margin:0;background:#222;overflow:hidden}#i{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace}</style></head><body><div id="i"></div>
+<script type="module">
+// Model viewer: ?m=bike,rider  (assembled) — window.view(deg, height, dist, targetY)
+import * as THREE from 'three';
+import { G, loadModels, models, propMaterial } from '/src/gfx.js';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+document.body.appendChild(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x9a8268);
+const sky = new THREE.Scene(); const sm = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 n=normalize(d);vec3 c=mix(vec3(.75,.5,.32),vec3(.32,.38,.48),smoothstep(-.02,.6,n.y));c=mix(c,vec3(.3,.2,.13),smoothstep(0.,-.1,n.y));c+=vec3(6.,4.,2.4)*pow(max(dot(n,normalize(vec3(-.6,.45,-.5))),0.),60.);gl_FragColor=vec4(c,1.);}' })); sky.add(sm);
+s.environment = new THREE.PMREMGenerator(r).fromScene(sky, 0.03).texture;
+const sun = new THREE.DirectionalLight(0xffd2a0, 4); sun.position.set(-6, 6, -5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); s.add(sun);
+G.uFogP.value.x = 0; G.uDusk.value = .4;
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, .05, 2000);
+await loadModels();
+const q = new URLSearchParams(location.search); const names = (q.get('m') || 'bike,rider').split(','); const line = q.has('line');
+const TINT = { bike: 0x7d2a1c, raider_bike: 0x4b5a52, buggy: 0x5a6a5c, hauler: 0x8a3b22, container: 0x3d6b74, hull: 0x35505c, crane: 0xb9822e, shack_b: 0x4c7a78, shack_c: 0x8c4a32, tower: 0x9a5a2c, bus: 0xb58a3a, tank: 0xb8ac98, rig: 0xb9822e, barrel: 0xa8321e, settler: 0x9a7a58, finale: 0x5a2c22, fuselage: 0xcfc8ba };
+const box = new THREE.Box3(); let x = 0;
+names.forEach((n, i) => { const g = new THREE.Group(); const b0 = new THREE.Box3();
+  for (const [k, p] of Object.entries(models[n].parts)) { const rock = /rock|cliff|mesa|spire/.test(n); const m = new THREE.Mesh(p.geometry, propMaterial({ tint: TINT[n] ?? 0xb0a890, rock, dust: rock ? 0 : .4 })); m.position.copy(p.origin); m.castShadow = m.receiveShadow = true; g.add(m); b0.expandByObject(m); }
+  if (line) { const w = b0.max.x - b0.min.x; g.position.x = x - b0.min.x; x += w + w * .12 + .3; } s.add(g); box.expandByObject(g); });
+const sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()); const R = Math.max(sz.x, sz.y, sz.z);
+sun.position.multiplyScalar(R * .3).add(c); sun.target.position.copy(c); s.add(sun.target); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, far: R * 8 }); sun.shadow.bias = -.0005;
+const f = new THREE.Mesh(new THREE.PlaneGeometry(R * 8, R * 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 1 })); f.receiveShadow = true; s.add(f);
+window.view = (deg = 215, h = .25, d = 1.7, ty = 0) => { const a = deg * Math.PI / 180; cam.position.set(c.x + Math.sin(a) * R * d, c.y + R * h, c.z + Math.cos(a) * R * d); cam.lookAt(c.x, c.y + ty, c.z); r.render(s, cam); };
+view(); document.getElementById('i').textContent = names.join(' ') + '  ' + sz.toArray().map(v => v.toFixed(1)).join(' x '); window.ready = true;
+</script></body></html>

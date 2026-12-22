@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+.env*
+__pycache__
+# rebuilt by "npm run models"
+*.blend
+*.blend1
+# local only
+.claude
+.v1
+HANDOFF.md
