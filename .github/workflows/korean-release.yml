@@ -1,0 +1,69 @@
+name: Korean source import and Pages
+on:
+  workflow_dispatch:
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - name: Import the checked clean release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'sigco3111/rustwind-last-tide-ko'
+          test "$(git ls-files | wc -l)" = 3
+          git ls-files --error-unmatch README.md rustwind-ko-source.tar.gz .github/workflows/korean-release.yml
+          echo '04f387c91e2d8876e7a2af198c14e6d7a6d7a1e8c898a0ce238091befb6fccaa  rustwind-ko-source.tar.gz' | sha256sum -c -
+          stage="$(mktemp -d)"
+          tar -xzf rustwind-ko-source.tar.gz --directory "$stage" --no-same-owner --no-same-permissions
+          if find "$stage" -type l | grep .; then exit 1; fi
+          if find "$stage" -type f | grep -Ei '/assets/audio/|blyth|trailer|/\.git/|\.mp[34]$'; then exit 1; fi
+          for f in README.md README.en.md LICENSE src/main.js package-lock.json docs/pc-ride.jpg; do test -f "$stage/$f"; done
+          cp -R "$stage/." ./
+          git rm rustwind-ko-source.tar.gz
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          git diff --cached --name-status
+          git commit -m 'Add clean Korean edition of Rustwind and PC documentation'
+          git push origin HEAD:main
+  build:
+    needs: import
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
